@@ -2120,19 +2120,37 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void*) {
         g_mappedFirst = game != reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
         logf(g_mappedFirst ? L"the game was mapped before the mods were loaded" : L"the game is this process's own executable (a PC build)");
         if (!g_mappedFirst && g_gameDir.empty()) {
-            wchar_t exePath[MAX_PATH * 4] = {};
-            DWORD n = GetModuleFileNameW(nullptr, exePath, MAX_PATH * 4);
-            if (n > 0 && n < MAX_PATH * 4) {
-                std::wstring p = normParts(exePath);
-                size_t slash = p.find_last_of(L"\x5C");
-                if (slash != std::wstring::npos) {
-                    std::wstring exeDir = p.substr(0, slash);
-                    size_t slash2 = exeDir.find_last_of(L"\x5C");
-                    std::wstring exeDirName = exeDir.substr(slash2 + 1);
-                    g_gameDir = (_wcsicmp(exeDirName.c_str(), L"native") == 0)
-                        ? p.substr(0, slash2)
-                        : exeDir;
-                    logf(L"game folder key (PC build): %s", g_gameDir.c_str());
+            const wchar_t* envVars[] = { L"VICERPF_GAME_DIR", L"BOGDY_GAME_DIR", L"LARP_GAME_DIR" };
+            for (const wchar_t* var : envVars) {
+                wchar_t envDir[MAX_PATH * 4] = {};
+                DWORD en = GetEnvironmentVariableW(var, envDir, MAX_PATH * 4);
+                if (en > 0 && en < MAX_PATH * 4) {
+                    std::wstring dir = envDir;
+                    for (wchar_t& ch : dir) { if (ch == L'/') ch = kSep; }
+                    while (!dir.empty() && dir.back() == kSep) dir.pop_back();
+                    if (!dir.empty()) {
+                        g_gameFolder = dir;
+                        g_gameDir = normParts(dir.c_str());
+                        logf(L"game folder key (%s): %s", var, g_gameDir.c_str());
+                        break;
+                    }
+                }
+            }
+            if (g_gameDir.empty()) {
+                wchar_t exePath[MAX_PATH * 4] = {};
+                DWORD n = GetModuleFileNameW(nullptr, exePath, MAX_PATH * 4);
+                if (n > 0 && n < MAX_PATH * 4) {
+                    std::wstring p = normParts(exePath);
+                    size_t slash = p.find_last_of(L"\x5C");
+                    if (slash != std::wstring::npos) {
+                        std::wstring exeDir = p.substr(0, slash);
+                        size_t slash2 = exeDir.find_last_of(L"\x5C");
+                        std::wstring exeDirName = exeDir.substr(slash2 + 1);
+                        g_gameDir = (_wcsicmp(exeDirName.c_str(), L"native") == 0)
+                            ? p.substr(0, slash2)
+                            : exeDir;
+                        logf(L"game folder key (PC build): %s", g_gameDir.c_str());
+                    }
                 }
             }
         }
